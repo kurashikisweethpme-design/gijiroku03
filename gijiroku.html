@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>AI議事録作成ツール</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: 'Noto Sans JP', 'Hiragino Sans', sans-serif; margin: 0; background: #f4f6fb; min-height: 100vh; }
+  #app { max-width: 520px; margin: 0 auto; padding: 12px 10px 48px; }
+  .header { background: linear-gradient(135deg,#2c3e6b,#3a5998); color: #fff; border-radius: 14px; padding: 14px 18px; margin-bottom: 16px; display: flex; align-items: center; gap: 12px; }
+  .header-icon { font-size: 28px; }
+  .header-title { font-weight: 700; font-size: 17px; letter-spacing: 0.5px; }
+  .header-sub { font-size: 11px; opacity: 0.75; margin-top: 2px; }
+  .steps { display: flex; margin-bottom: 18px; gap: 4px; }
+  .step { flex: 1; text-align: center; }
+  .step-bar { height: 5px; border-radius: 3px; margin-bottom: 5px; transition: background 0.3s; }
+  .step-label { font-size: 9px; line-height: 1.3; }
+  .card { background: #fff; border-radius: 14px; padding: 20px 16px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); margin-bottom: 12px; }
+  .card h3 { margin: 0 0 8px; font-size: 15px; }
+  .card p { font-size: 12px; color: #888; margin: 0 0 16px; line-height: 1.6; }
+  label.lbl { font-size: 12px; color: #666; display: block; margin-bottom: 5px; font-weight: 600; }
+  input, textarea { width: 100%; padding: 12px; border-radius: 9px; border: 1.5px solid #dde; font-size: 16px; font-family: inherit; appearance: none; -webkit-appearance: none; outline: none; }
+  input:focus, textarea:focus { border-color: #4f86c6; }
+  input.err { border-color: #e74c3c; }
+  .err-msg { color: #e74c3c; font-size: 11px; margin-top: 4px; }
+  .field { margin-bottom: 13px; }
+  .optional { color: #bbb; font-size: 11px; font-weight: 400; }
+  .required { color: #e74c3c; font-size: 11px; }
+  .btn { width: 100%; padding: 15px 10px; color: #fff; border: none; border-radius: 10px; font-size: 15px; font-weight: 700; cursor: pointer; letter-spacing: 0.5px; touch-action: manipulation; display: block; margin-top: 8px; font-family: inherit; }
+  .btn:disabled { background: #bbb !important; cursor: not-allowed; }
+  .btn-row { display: flex; gap: 10px; margin-top: 10px; }
+  .btn-row .btn { margin-top: 0; }
+  .record-wrap { text-align: center; margin: 24px 0; }
+  #rec-btn { width: 130px; height: 130px; border-radius: 50%; border: none; color: #fff; font-size: 36px; cursor: pointer; touch-action: manipulation; transition: box-shadow 0.3s; }
+  #rec-btn.idle { background: radial-gradient(circle, #f87171, #c0392b); box-shadow: 0 4px 18px rgba(231,76,60,0.27); }
+  #rec-btn.active { background: radial-gradient(circle, #ff6b6b, #e74c3c); animation: recpulse 1.2s infinite; }
+  @keyframes recpulse { 0%,100%{box-shadow:0 0 0 12px rgba(231,76,60,0.18),0 4px 20px rgba(231,76,60,0.33)} 50%{box-shadow:0 0 0 22px rgba(231,76,60,0.08),0 4px 28px rgba(231,76,60,0.27)} }
+  .rec-label { margin-top: 14px; font-size: 14px; font-weight: 700; }
+  .rec-time { font-size: 12px; color: #aaa; margin-top: 4px; }
+  .two-btn { display: flex; gap: 10px; margin-bottom: 12px; }
+  .two-btn .btn { margin-top: 0; flex: 1; padding: 16px 8px; font-size: 14px; }
+  .preview-img { width: 100%; border-radius: 9px; margin-bottom: 10px; max-height: 180px; object-fit: contain; background: #f0f0f0; }
+  .ocr-loading { text-align: center; color: #5aab7a; padding: 14px; font-size: 14px; }
+  .tab-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .tab-btn { flex: 1; padding: 13px 8px; border-radius: 10px; border: none; font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit; }
+  .formal-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .formal-table td { border: 1px solid #bbc; padding: 9px 8px; vertical-align: top; line-height: 1.6; white-space: pre-wrap; }
+  .formal-table td.th { background: #f0f4ff; font-weight: 700; width: 58px; white-space: nowrap; font-size: 12px; }
+  .formal-table td.th2 { background: #f0f4ff; font-weight: 700; width: 52px; white-space: nowrap; font-size: 12px; }
+  .formal-footer { display: flex; justify-content: space-between; margin-top: 10px; font-size: 11px; color: #777; }
+  .personal-pre { white-space: pre-wrap; font-size: 13px; line-height: 1.8; color: #333; background: #f9f6ff; padding: 14px; border-radius: 9px; border: 1px solid #e0d6ff; overflow-x: auto; font-family: inherit; }
+  .toast { position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: rgba(30,30,30,0.85); color: #fff; padding: 9px 22px; border-radius: 20px; font-size: 13px; z-index: 999; pointer-events: none; white-space: nowrap; display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="header">
+    <div class="header-icon">📋</div>
+    <div>
+      <div class="header-title">AI議事録作成ツール</div>
+      <div class="header-sub">医療法人和香会</div>
+    </div>
+  </div>
+  <div class="steps" id="step-bar"></div>
+  <div id="screen"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const STEPS = ["音声入力","基本情報","議題スキャン","メモ入力","議事録生成"];
+const STEP_COLORS = ["#e74c3c","#4f86c6","#5aab7a","#e08c3a","#8e6bbf"];
+const API_KEY = "sk-ant-api03-FOF...jwAA"; // ← ここにAnthropicのAPIキーを貼り付けてください
+
+let state = {
+  step: 0,
+  info: { meetingName:"", date:"", place:"", attendees:"", recorder:"", recorderOrg:"", other:"" },
+  transcript: "",
+  ocrText: "",
+  memo: "",
+  formalDoc: null,
+  personalDoc: "",
+  imgPreview: null,
+  activeTab: "formal",
+  recording: false,
+  startTime: null,
+};
+
+let recognition = null;
+
+function round15(date) {
+  const d = new Date(date);
+  d.setMinutes(Math.round(d.getMinutes() / 15) * 15, 0, 0);
+  return d;
+}
+function toReiwa(date) {
+  return {
+    date: `令和${date.getFullYear()-2018}年${date.getMonth()+1}月${date.getDate()}日`,
+    time: `${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`
+  };
+}
+function getReiwaToday() {
+  const d = new Date();
+  return `令和${d.getFullYear()-2018}年${d.getMonth()+1}月${d.getDate()}日`;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.display = 'block';
+  setTimeout(() => t.style.display = 'none', 2200);
+}
+
+function renderStepBar() {
+  const bar = document.getElementById('step-bar');
+  bar.innerHTML = STEPS.map((s,i) => `
+    <div class="step">
+      <div class="step-bar" style="background:${i<=state.step?STEP_COLORS[i]:'#ddd'}"></div>
+      <div class="step-label" style="color:${i<=state.step?STEP_COLORS[i]:'#bbb'};font-weight:${i===state.step?700:400}">${s}</div>
+    </div>`).join('');
+}
+
+function render() {
+  renderStepBar();
+  const scr = document.getElementById('screen');
+  scr.innerHTML = '';
+  if (state.step === 0) scr.appendChild(renderStep0());
+  else if (state.step === 1) scr.appendChild(renderStep1());
+  else if (state.step === 2) scr.appendChild(renderStep2());
+  else if (state.step === 3) scr.appendChild(renderStep3());
+  else if (state.step === 4) scr.appendChild(renderStep4());
+}
+
+// ---- STEP 0: 音声入力 ----
+function renderStep0() {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `
+    <h3 style="color:#c0392b">① 音声入力</h3>
+    <p>会議開始時に録音ボタンを押してください。<br>停止すると日時が自動で記録されます。</p>
+    <div class="record-wrap">
+      <button id="rec-btn" class="${state.recording?'active':'idle'}">${state.recording?'⏹':'🎤'}</button>
+      <div class="rec-label" style="color:${state.recording?'#e74c3c':'#888'}">${state.recording?'録音中… タップで停止':'タップして録音開始'}</div>
+      <div class="rec-time" id="rec-time">${state.recording&&state.startTime?'開始: '+toReiwa(round15(state.startTime)).time:''}</div>
+    </div>
+    <div id="transcript-wrap" style="display:${state.transcript?'block':'none'}">
+      <label class="lbl">音声テキスト（自動・編集可）</label>
+      <textarea id="transcript-ta" rows="5" style="resize:vertical;line-height:1.7;font-size:13px">${state.transcript}</textarea>
+    </div>
+    <button class="btn" style="background:#aaa;margin-top:20px;font-size:13px" id="skip-btn">スキップして基本情報へ →</button>
+  `;
+  div.querySelector('#rec-btn').onclick = () => state.recording ? stopRecording() : startRecording();
+  div.querySelector('#skip-btn').onclick = () => { state.step=1; render(); };
+  if (state.transcript) {
+    div.querySelector('#transcript-ta').oninput = e => state.transcript = e.target.value;
+  }
+  return div;
+}
+
+function startRecording() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { showToast('このブラウザは音声入力非対応です'); return; }
+  recognition = new SR();
+  recognition.lang = 'ja-JP';
+  recognition.continuous = true;
+  recognition.interimResults = false;
+  recognition.onresult = e => {
+    const t = Array.from(e.results).map(x=>x[0].transcript).join('');
+    state.transcript += (state.transcript?'\n':'')+t;
+    const ta = document.getElementById('transcript-ta');
+    const wrap = document.getElementById('transcript-wrap');
+    if (wrap) wrap.style.display='block';
+    if (ta) ta.value = state.transcript;
+  };
+  recognition.onerror = () => { state.recording=false; showToast('音声認識エラー'); render(); };
+  recognition.onend = () => {};
+  recognition.start();
+  state.startTime = new Date();
+  state.recording = true;
+  render();
+}
+
+function stopRecording() {
+  if (recognition) recognition.stop();
+  state.recording = false;
+  const end = new Date();
+  const s = toReiwa(round15(state.startTime||end));
+  const e = toReiwa(round15(end));
+  state.info.date = `${s.date} ${s.time}〜${e.time}`;
+  state.step = 1;
+  render();
+}
+
+// ---- STEP 1: 基本情報 ----
+function renderStep1() {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `
+    <h3 style="color:#2c3e6b">② 会議の基本情報</h3>
+    <p><span style="color:#e74c3c;font-weight:700">会議名のみ必須</span>、他は任意です。</p>
+    <div class="field">
+      <label class="lbl">会議名　<span class="required">※必須</span></label>
+      <input id="f-meetingName" class="${''}" value="${esc(state.info.meetingName)}" placeholder="例：令和7年4月 運営会議">
+      <div class="err-msg" id="title-err" style="display:none">会議名を入力してください</div>
+    </div>
+    ${[
+      ['date','日時','例：令和7年4月22日 14:00〜15:00'],
+      ['place','場所','例：会議室A'],
+      ['attendees','出席者','例：山田太郎、鈴木花子'],
+      ['recorder','記録者氏名','例：佐藤一郎'],
+      ['recorderOrg','記録者所属','例：総務部'],
+      ['other','その他','次回日程など'],
+    ].map(([k,l,p])=>`
+      <div class="field">
+        <label class="lbl">${l}　<span class="optional">任意</span></label>
+        <input id="f-${k}" value="${esc(state.info[k])}" placeholder="${p}">
+      </div>`).join('')}
+    <div class="btn-row">
+      <button class="btn" style="background:#aaa;flex:1" id="back-btn">← 戻る</button>
+      <button class="btn" style="background:#4f86c6;flex:2" id="next-btn">次へ →</button>
+    </div>
+  `;
+  // sync inputs
+  ['meetingName','date','place','attendees','recorder','recorderOrg','other'].forEach(k => {
+    div.querySelector(`#f-${k}`).oninput = e => state.info[k] = e.target.value;
+  });
+  div.querySelector('#back-btn').onclick = () => { state.step=0; render(); };
+  div.querySelector('#next-btn').onclick = () => {
+    if (!state.info.meetingName.trim()) {
+      div.querySelector('#f-meetingName').classList.add('err');
+      div.querySelector('#title-err').style.display='block';
+      return;
+    }
+    state.step=2; render();
+  };
+  return div;
+}
+
+// ---- STEP 2: OCR ----
+function renderStep2() {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `
+    <h3 style="color:#2c3e6b">③ 議題をスキャン（任意）</h3>
+    <p>紙の議題をカメラで撮影、またはスキップしてください。</p>
+    <div class="two-btn">
+      <button class="btn" style="background:#5aab7a" id="cam-btn">📷 カメラ撮影</button>
+      <button class="btn" style="background:#e08c3a" id="file-btn">🖼️ ファイル選択</button>
+    </div>
+    <input type="file" id="cam-input" accept="image/*" capture="environment" style="display:none">
+    <input type="file" id="file-input" accept="image/*" style="display:none">
+    <div id="img-wrap"></div>
+    <div id="ocr-loading" class="ocr-loading" style="display:none">🔍 読み取り中...</div>
+    <div id="ocr-result" style="display:${state.ocrText?'block':'none'}">
+      <label class="lbl">読み取り結果（編集可）</label>
+      <textarea id="ocr-ta" rows="5" style="resize:vertical;line-height:1.6;font-size:13px">${esc(state.ocrText)}</textarea>
+    </div>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn" style="background:#aaa;flex:1" id="back-btn">← 戻る</button>
+      <button class="btn" style="background:#4f86c6;flex:2" id="next-btn">次へ →</button>
+    </div>
+  `;
+  if (state.imgPreview) {
+    const img = document.createElement('img');
+    img.src = state.imgPreview; img.className = 'preview-img';
+    div.querySelector('#img-wrap').appendChild(img);
+  }
+  div.querySelector('#cam-btn').onclick = () => div.querySelector('#cam-input').click();
+  div.querySelector('#file-btn').onclick = () => div.querySelector('#file-input').click();
+  div.querySelector('#cam-input').onchange = e => handleImage(e.target.files[0], div);
+  div.querySelector('#file-input').onchange = e => handleImage(e.target.files[0], div);
+  if (state.ocrText) div.querySelector('#ocr-ta').oninput = e => state.ocrText = e.target.value;
+  div.querySelector('#back-btn').onclick = () => { state.step=1; render(); };
+  div.querySelector('#next-btn').onclick = () => { state.step=3; render(); };
+  return div;
+}
+
+async function handleImage(file, div) {
+  if (!file) return;
+  state.imgPreview = URL.createObjectURL(file);
+  const imgWrap = div.querySelector('#img-wrap');
+  imgWrap.innerHTML = '';
+  const img = document.createElement('img'); img.src=state.imgPreview; img.className='preview-img';
+  imgWrap.appendChild(img);
+  div.querySelector('#ocr-loading').style.display='block';
+  const reader = new FileReader();
+  reader.onload = async (e) => {
+    const b64 = e.target.result.split(',')[1];
+    const mediaType = file.type||'image/jpeg';
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages',{
+        method:'POST',
+        headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+        body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:2000,messages:[{role:'user',content:[
+          {type:'image',source:{type:'base64',media_type:mediaType,data:b64}},
+          {type:'text',text:'この画像に書かれているテキストをすべてそのまま読み取って出力してください。余計な説明は不要です。'}
+        ]}]})
+      });
+      const data = await res.json();
+      state.ocrText = data.content?.map(c=>c.text||'').join('\n')||'';
+    } catch(e) { state.ocrText='読み取りに失敗しました。手入力してください。'; }
+    div.querySelector('#ocr-loading').style.display='none';
+    const wrap = div.querySelector('#ocr-result');
+    wrap.style.display='block';
+    wrap.querySelector('#ocr-ta').value=state.ocrText;
+    wrap.querySelector('#ocr-ta').oninput = e2 => state.ocrText=e2.target.value;
+  };
+  reader.readAsDataURL(file);
+}
+
+// ---- STEP 3: メモ ----
+function renderStep3() {
+  const div = document.createElement('div');
+  div.className = 'card';
+  div.innerHTML = `
+    <h3 style="color:#2c3e6b">④ 追加メモ（任意）</h3>
+    <p>音声入力以外の補足・決定事項などを入力してください。</p>
+    <textarea id="memo-ta" rows="9" style="resize:vertical;line-height:1.7;font-size:14px" placeholder="例：&#10;・予算案について → 承認&#10;・次回担当：山田さん&#10;・〇〇の件は保留…">${esc(state.memo)}</textarea>
+    <div class="btn-row" style="margin-top:10px">
+      <button class="btn" style="background:#aaa;flex:1" id="back-btn">← 戻る</button>
+      <button class="btn" style="background:#8e6bbf;flex:2" id="gen-btn">✨ 議事録を生成</button>
+    </div>
+  `;
+  div.querySelector('#memo-ta').oninput = e => state.memo=e.target.value;
+  div.querySelector('#back-btn').onclick = () => { state.step=2; render(); };
+  div.querySelector('#gen-btn').onclick = async () => {
+    div.querySelector('#gen-btn').disabled=true;
+    div.querySelector('#gen-btn').textContent='✨ 生成中...';
+    await generateMinutes();
+  };
+  return div;
+}
+
+async function generateMinutes() {
+  const allMemo = [state.transcript, state.memo].filter(Boolean).join('\n\n---音声メモ外追記---\n');
+  const prompt = `以下の会議情報をもとに2種類の議事録を作成してください。
+【会議情報】
+会議名: ${state.info.meetingName}
+日時: ${state.info.date||'（未記入）'}
+場所: ${state.info.place||'（未記入）'}
+出席者: ${state.info.attendees||'（未記入）'}
+記録者: ${state.info.recorder||'（未記入）'}（${state.info.recorderOrg||'（未記入）'}）
+その他: ${state.info.other||'（なし）'}
+【OCR読み取り議題】
+${state.ocrText||'（なし）'}
+【会議メモ・音声記録】
+${allMemo||'（なし）'}
+
+必ずJSON形式のみで返答（マークダウン記法不要）:
+{"formal":{"meetingName":"","datetime":"","place":"","attendees":"","recorder":"","recorderOrg":"","agenda":"","content":"","other":""},"personal":"Markdown形式の詳細議事録"}`;
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({ model:'claude-sonnet-4-20250514', max_tokens:4000, messages:[{ role:'user', content:prompt }] })
+    });
+    const data = await res.json();
+    const raw = data.content?.map(c=>c.text||'').join('')||'';
+    const parsed = JSON.parse(raw.replace(/```json|```/g,'').trim());
+    state.formalDoc = parsed.formal;
+    state.personalDoc = parsed.personal;
+  } catch(e) {
+    state.formalDoc = null;
+    state.personalDoc = '生成に失敗しました。再度お試しください。';
+  }
+  state.step=4; render();
+}
+
+// ---- STEP 4: 結果 ----
+function renderStep4() {
+  const div = document.createElement('div');
+  const fColor = state.activeTab==='formal'?'#2c3e6b':'#e0e4ef';
+  const pColor = state.activeTab==='personal'?'#8e6bbf':'#e0e4ef';
+  const fTxt = state.activeTab==='formal'?'#fff':'#666';
+  const pTxt = state.activeTab==='personal'?'#fff':'#666';
+  div.innerHTML = `
+    <div class="tab-row">
+      <button class="tab-btn" style="background:${fColor};color:${fTxt}" id="tab-formal">📄 提出用</button>
+      <button class="tab-btn" style="background:${pColor};color:${pTxt}" id="tab-personal">🗒️ 自分用</button>
+    </div>
+    <div id="tab-content"></div>
+    <button class="btn" style="background:#888;margin-top:6px;font-size:14px" id="reset-btn">🔄 新しい議事録を作成</button>
+  `;
+  div.querySelector('#tab-formal').onclick = () => { state.activeTab='formal'; render(); };
+  div.querySelector('#tab-personal').onclick = () => { state.activeTab='personal'; render(); };
+  div.querySelector('#reset-btn').onclick = () => {
+    state={step:0,info:{meetingName:'',date:'',place:'',attendees:'',recorder:'',recorderOrg:'',other:''},transcript:'',ocrText:'',memo:'',formalDoc:null,personalDoc:'',imgPreview:null,activeTab:'formal',recording:false,startTime:null};
+    render();
+  };
+  const content = div.querySelector('#tab-content');
+  if (state.activeTab==='formal' && state.formalDoc) {
+    const f = state.formalDoc;
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `
+      <h3 style="text-align:center;letter-spacing:4px;font-size:17px;color:#222;margin:0 0 14px">議　事　録</h3>
+      <table class="formal-table">
+        <tr><td class="th">会議名</td><td colspan="3">${esc(f.meetingName)}</td></tr>
+        <tr><td class="th">日時</td><td>${esc(f.datetime)}</td><td class="th2">場所</td><td>${esc(f.place)}</td></tr>
+        <tr><td class="th">出席者</td><td>${esc(f.attendees)}</td><td class="th2">記録者</td><td>${esc(f.recorderOrg)}\n${esc(f.recorder)}</td></tr>
+        <tr><td class="th">議題</td><td colspan="3">${esc(f.agenda)}</td></tr>
+        <tr><td class="th">内容</td><td colspan="3">${esc(f.content)}</td></tr>
+        <tr><td class="th">その他</td><td colspan="3">${esc(f.other)}</td></tr>
+      </table>
+      <div class="formal-footer"><span>${getReiwaToday()}　作成</span><span>医療法人和香会</span></div>
+      <button class="btn" style="background:#2c3e6b" id="copy-formal">📋 テキストをコピー</button>
+    `;
+    card.querySelector('#copy-formal').onclick = () => {
+      const txt = `議事録\n会議名: ${f.meetingName}\n日時: ${f.datetime}　場所: ${f.place}\n出席者: ${f.attendees}\n記録者: ${f.recorderOrg} ${f.recorder}\n\n議題:\n${f.agenda}\n\n内容:\n${f.content}\n\nその他:\n${f.other}\n\n${getReiwaToday()}作成　医療法人和香会`;
+      navigator.clipboard.writeText(txt).then(()=>showToast('コピーしました！'));
+    };
+    content.appendChild(card);
+  }
+  if (state.activeTab==='personal') {
+    const card = document.createElement('div'); card.className='card';
+    card.innerHTML = `
+      <h3 style="color:#8e6bbf;font-size:15px;margin:0 0 12px">🗒️ 自分用（詳細版）</h3>
+      <pre class="personal-pre">${esc(state.personalDoc)}</pre>
+      <button class="btn" style="background:#8e6bbf" id="copy-personal">📋 テキストをコピー</button>
+    `;
+    card.querySelector('#copy-personal').onclick = () => {
+      navigator.clipboard.writeText(state.personalDoc).then(()=>showToast('コピーしました！'));
+    };
+    content.appendChild(card);
+  }
+  return div;
+}
+
+function esc(s) {
+  return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+render();
+</script>
+</body>
+</html>
